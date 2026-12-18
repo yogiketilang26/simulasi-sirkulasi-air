@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model 3D sistem air bersih</title>
+<meta name="claude:search" content="Interactive 3D model and live simulation of a building's clean-water plumbing: a buried ground tank fed by a well pump and city water, a transfer pump and riser, three tanks on the fifth floor, three booster pumps with backup headers, and a gravity line to the first floor. Play the simulation to watch water flow, tank levels rise and fall and pumps switch on and off; click valves to open or close them and toggle water use per floor. Looks like a plumbing CAD viewer on a dark blue ground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#0a2540;--panel:light-dark(#ffffff,#0f2f50);--ink:light-dark(#10131a,#eef5fb);--mute:light-dark(#4b5563,#a9c3d9);--line:light-dark(#d5dde6,#24486c);--sky:#8fd3ff;--pink:#ff5c8a;--open:#1D9E75;--closed:#E24B4A;--water:#2f80c9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+#view{position:relative;background:var(--bg)}
+#view canvas{display:block}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--sky);font-size:18px}
+#hud{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}
+#hud div{background:rgba(10,37,64,.82);color:#eef5fb;border:1px solid #24486c;border-radius:8px;padding:6px 10px;font-size:13px}
+#hud b{color:var(--sky);font-weight:600}
+#side{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:18px 16px 28px}
+h1{font-weight:300;font-size:30px;line-height:1.05;margin:0 0 6px}
+h2{font-size:15px;font-weight:600;margin:18px 0 8px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 10px}
+select{width:100%;font:16px "Hanken Grotesk",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{font:14px "Hanken Grotesk",sans-serif;font-weight:600;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+button.primary{background:var(--water);border-color:var(--water);color:#fff}
+button:focus-visible,select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+#scDesc{font-size:14px;color:var(--mute);margin:6px 0 0}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:96px minmax(0,1fr) 48px;align-items:center;gap:8px;font-size:14px}
+.bar .t{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--water);width:0}
+.bar .v{text-align:end;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:4px 8px;border-radius:999px;border:1px solid var(--line)}
+.chip.on{background:#1D9E75;border-color:#1D9E75;color:#fff}
+.chip.bad{background:#E24B4A;border-color:#E24B4A;color:#fff}
+#log{font-size:13px;color:var(--mute);margin:6px 0 0;padding-left:18px}
+#info{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;min-height:70px}
+#info b{font-size:15px}
+#info .k{color:var(--mute)}
+.leg{list-style:none;padding:0;margin:6px 0 0;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.leg li{display:flex;align-items:center;gap:6px}
+.sw{width:22px;height:6px;border-radius:3px;flex:none}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.hint{font-size:13px;color:var(--mute);margin-top:12px}
+.lbl{font:600 12px "Hanken Grotesk",sans-serif;color:#eef5fb;background:rgba(10,37,64,.78);padding:1px 5px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.lbl.big{font-size:13px;color:var(--sky)}
+.lbl.closed{color:#ffb3b3}
+.lbl.dry{color:#ffb3b3}
+@media(max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 48%}#side{border-left:0;border-top:1px solid var(--line)}h1{font-size:24px}#hud div{font-size:12px}}
+</style>
+<div id="app">
+  <div id="view"><div id="loading">Memuat model 3D…</div><div id="hud"></div></div>
+  <aside id="side">
+    <h1>Simulasi air bersih 3D</h1>
+    <p class="sub">Toren dan booster di Lantai 5. Tekan Jalankan untuk melihat air mengalir. Klik kran untuk membuka/menutup, klik pompa untuk mematikan/menyalakan.</p>
+    <div class="row">
+      <button id="bPlay" class="primary">Jalankan</button>
+      <select id="spd" aria-label="Kecepatan simulasi" style="width:auto;flex:1">
+        <option value="30">Kecepatan 30×</option><option value="60" selected>Kecepatan 60×</option><option value="180">Kecepatan 180×</option><option value="600">Kecepatan 600×</option>
+      </select>
+      <button id="bResetSim">Reset</button>
+    </div>
+
+    <h2>Level tangki</h2>
+    <div class="bars" id="bars"></div>
+
+    <h2>Pemakaian air per lantai</h2>
+    <div class="row" id="dem"></div>
+
+    <h2>Status</h2>
+    <div class="chips" id="chips"></div>
+    <ol id="log" reversed></ol>
+
+    <h2>Kontrol jarak jauh (Tuya)</h2>
+    <div class="row">
+      <button id="bStart">START pompa transfer (TY4)</button>
+      <button id="bStop" aria-pressed="false">STOP transfer (TY2)</button>
+      <button id="bSumur" aria-pressed="false">Pompa sumur OFF (TY5)</button>
+      <button id="bPdam" aria-pressed="false">PDAM mati</button>
+    </div>
+
+    <h2>Skenario kran</h2>
+    <select id="sc"></select>
+    <p id="scDesc"></p>
+
+    <h2>Tampilan</h2>
+    <div class="row">
+      <button id="bLbl" aria-pressed="true">Label</button>
+      <button id="bFloor" aria-pressed="true">Lantai</button>
+      <button id="bReset">Semua</button>
+      <button id="bRoof">Fokus Lantai 5</button>
+      <button id="bGround">Fokus ground tank</button>
+    </div>
+    <div id="info"><span class="k">Klik sebuah part di model untuk melihat kode, fungsi, dan statusnya.</span></div>
+
+    <h2>Jalur pipa</h2>
+    <ul class="leg" id="legPipe"></ul>
+    <ul class="leg">
+      <li><span class="dot" style="background:var(--open)"></span>Kran terbuka</li>
+      <li><span class="dot" style="background:var(--closed)"></span>Kran tertutup</li>
+      <li><span class="dot" style="background:#f2c14e"></span>Check valve</li>
+      <li><span class="dot" style="background:#9a8cf0"></span>Pompa jalan</li>
+      <li><span class="dot" style="background:#5a6473"></span>Pompa mati</li>
+      <li><span class="dot" style="background:#ff5c8a"></span>Sensor Tuya</li>
+    </ul>
+    <p class="hint">Model skematik, tidak berskala. Lantai ±3 m. Angka simulasi contoh: ground tank 3.000 L, toren 3 × 1.000 L, pompa transfer 60 L/menit, pompa sumur 40 L/menit, PDAM 25 L/menit, pemakaian 12 L/menit per lantai (Lantai 1 8 L/menit). Logika: FR2 ON &lt;50% OFF 95%, WLC ON &lt;75% OFF 95%, pelampung PDAM di 60%, proteksi kering &lt;15% lepas &gt;30%.</p>
+  </aside>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+{
+const PIPE = {
+  sumur:{c:'#2f80c9',n:'Air sumur'}, pdam:{c:'#8f84ec',n:'Air PDAM'}, transfer:{c:'#1fbf8f',n:'Hisap & riser transfer'},
+  link:{c:'#5dcaa5',n:'Penghubung toren'}, suction:{c:'#4aa3ff',n:'Header hisap booster'}, press:{c:'#ff7a45',n:'Tekan booster & ke lantai'},
+  gravity:{c:'#22c3d6',n:'Gravitasi Lantai 1'}, drain:{c:'#9aa5b1',n:'Overflow & buang'}
+};
+document.getElementById('legPipe').innerHTML = Object.values(PIPE).map(p=>`<li><span class="sw" style="background:${p.c}"></span>${p.n}</li>`).join('');
+
+const SC = {
+  normal:{n:'Normal', d:'X12 dan X23 tertutup, semua kran lain terbuka. Tiap booster melayani lantainya sendiri.', close:['X12','X23'], off:[]},
+  p1:{n:'P1 rusak', d:'Tutup A1 dan B1, buka X12: P2 melayani Lantai 2 dan Lantai 3.', close:['A1','B1','X23'], off:['P1']},
+  p2:{n:'P2 rusak', d:'Tutup A2 dan B2, buka X23: P3 melayani Lantai 3 dan Lantai 4–5.', close:['A2','B2','X12'], off:['P2']},
+  p3:{n:'P3 rusak', d:'Tutup A3 dan B3, buka X23: P2 melayani Lantai 3 dan Lantai 4–5 (cek tekanan).', close:['A3','B3','X12'], off:['P3']},
+  pt:{n:'Servis pompa transfer', d:'S0 ke 0, tutup G dan R. Gedung memakai cadangan toren.', close:['G','R','X12','X23'], off:['PT']},
+  tk1:{n:'Kuras Toren 1', d:'S0 ke 0, tutup I1, E12, T1. Lantai dilayani Toren 2 dan 3.', close:['I1','E12','T1','X12','X23'], off:['PT']},
+  tk2:{n:'Kuras Toren 2', d:'Tutup E12, E23, T2. Toren 3 tetap terisi lewat header hisap.', close:['E12','E23','T2','X12','X23'], off:[]},
+  tk3:{n:'Kuras Toren 3', d:'Tutup E23, T3, dan L. Lantai 1 tidak mendapat air sementara.', close:['E23','T3','L','X12','X23'], off:[]},
+  gt:{n:'Kuras ground tank', d:'Pompa sumur OFF, tutup SP, S0 ke 0.', close:['SP','X12','X23'], off:['PT','PS']},
+  flt:{n:'Servis filter / sumur', d:'Pompa sumur OFF, tutup V1. Pelampung PDAM menjaga ground tank ±60%.', close:['V1','X12','X23'], off:['PS']},
+  custom:{n:'Kustom (dari klik)', d:'Posisi kran dan pompa diatur dengan klik di model.', close:null, off:null}
+};
+const sel = document.getElementById('sc');
+sel.innerHTML = Object.entries(SC).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('');
+let closed = new Set(SC.normal.close), off = new Set();
+
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0a2540');
+scene.fog = new THREE.Fog('#0a2540', 50, 100);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const lr = new CSS2DRenderer();
+lr.domElement.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+view.appendChild(lr.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+function focus(pos,tgt){camera.position.set(...pos);controls.target.set(...tgt);controls.update();}
+const home = ()=>focus([22,13,34],[0,7,3]);
+home();
+scene.add(new THREE.HemisphereLight('#cfe8ff', '#0a2540', 1.1));
+const sun = new THREE.DirectionalLight('#ffffff', 1.4); sun.position.set(10, 25, 15); scene.add(sun);
+
+const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:.55, metalness:.1});
+const V = (x,y,z) => new THREE.Vector3(x,y,z);
+const pick = [], labels = [];
+function label(text, p, cls='lbl', parent=scene){const d=document.createElement('div');d.className=cls;d.textContent=text;const o=new CSS2DObject(d);o.position.copy(p);parent.add(o);labels.push(o);return d;}
+function tag(mesh, info){mesh.userData.info=info;pick.push(mesh);}
+
+// ---------- bangunan
+const floorG = new THREE.Group(); scene.add(floorG);
+const slabM = new THREE.MeshStandardMaterial({color:'#8fd3ff', transparent:true, opacity:.09, depthWrite:false});
+const edgeM = new THREE.LineBasicMaterial({color:'#8fd3ff', transparent:true, opacity:.35});
+[[0,'Lantai 1'],[3,'Lantai 2'],[6,'Lantai 3'],[9,'Lantai 4'],[12,'Lantai 5'],[15,'Atap']].forEach(([y,n])=>{
+  const g = new THREE.BoxGeometry(9.2, .15, 5.4);
+  const m = new THREE.Mesh(g, slabM); m.position.set(0.2, y-.08, 1.1); floorG.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeM); e.position.copy(m.position); floorG.add(e);
+  label(n, V(-4.6,y+.35,-1.5), 'lbl big', floorG);
+});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), new THREE.MeshStandardMaterial({color:'#5b7a5e', transparent:true, opacity:.22, depthWrite:false, side:THREE.DoubleSide}));
+ground.rotation.x = -Math.PI/2; ground.position.set(0, -0.01, 6); scene.add(ground);
+
+// ---------- pipa sebagai edge jaringan
+const EDGES = {};
+function edge(id, cat, pts, r=0.07){
+  const v = pts.map(p=>V(...p));
+  const path = new THREE.CurvePath();
+  const seg = []; let L = 0;
+  for(let i=0;i<v.length-1;i++){ path.add(new THREE.LineCurve3(v[i], v[i+1])); const l=v[i].distanceTo(v[i+1]); seg.push([v[i],v[i+1],L,l]); L+=l; }
+  const m = new THREE.MeshStandardMaterial({color:PIPE[cat].c, roughness:.4, transparent:true, opacity:.55, emissive:PIPE[cat].c, emissiveIntensity:.05});
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(8,(v.length-1)*12), r, 10, false), m);
+  scene.add(mesh); tag(mesh, {k:PIPE[cat].n, t:'Jalur pipa'});
+  for(let i=1;i<v.length-1;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(r*1.15,10,8),m);s.position.copy(v[i]);scene.add(s);}
+  EDGES[id] = {id, cat, seg, L, m, dir:0};
+}
+function at(e, s){ for(const [a,b,o,l] of e.seg){ if(s<=o+l) return a.clone().lerp(b, l?(s-o)/l:0); } return e.seg[e.seg.length-1][1].clone(); }
+
+// ---------- part
+const VALVES = {}, PUMPS = {}, OUTLETS = {};
+function valve(id, p, axis, info){
+  const g = new THREE.Group(); g.position.set(...p);
+  const m = mat('#1D9E75');
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(.16,.22,14), m); c1.position.y=.11; c1.rotation.x=Math.PI;
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(.16,.22,14), m); c2.position.y=-.11;
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.25), mat('#d9e2ea')); h.rotation.z=Math.PI/2; h.position.x=.2;
+  g.add(c1,c2,h);
+  if(axis==='x') g.rotation.z=Math.PI/2; if(axis==='z') g.rotation.x=Math.PI/2;
+  scene.add(g); [c1,c2,h].forEach(o=>tag(o,{id,kind:'valve',...info}));
+  VALVES[id] = {m, lbl:label(id, V(p[0]+.28,p[1]+.2,p[2]))};
+}
+function check(id, p, axis, info){
+  const g = new THREE.Group(); g.position.set(...p);
+  const m = mat('#f2c14e');
+  const c = new THREE.Mesh(new THREE.ConeGeometry(.17,.26,14), m); c.rotation.x=Math.PI;
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.05,16), m); d.position.y=-.15;
+  g.add(c,d); if(axis==='x') g.rotation.z=-Math.PI/2; if(axis==='z') g.rotation.x=Math.PI/2; if(axis==='-z') g.rotation.x=-Math.PI/2;
+  scene.add(g); [c,d].forEach(o=>tag(o,{id,...info})); label('NRV', V(p[0]+.3,p[1]+.05,p[2]));
+}
+function pump(id, p, axis, info, big=false){
+  const g = new THREE.Group(); g.position.set(...p);
+  const m = mat('#9a8cf0');
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(big?.3:.24, big?.3:.24, big?.7:.5, 20), m);
+  const mot = new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.3,16), mat('#6b5fd0')); mot.position.y=big?.5:.4;
+  g.add(body, mot); if(axis==='x') g.rotation.z=Math.PI/2; if(axis==='z') g.rotation.x=-Math.PI/2;
+  scene.add(g); [body,mot].forEach(o=>tag(o,{id,kind:'pump',...info}));
+  PUMPS[id] = {m, g, lbl:label(id, V(p[0], p[1]+.55, p[2]+.2))};
+}
+const TANKS = {};
+function tank(id, p, dims, info, cyl=true){
+  const g = cyl ? new THREE.CylinderGeometry(dims[0], dims[0], dims[1], 32) : new THREE.BoxGeometry(...dims);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({color:'#bfe3ff', transparent:true, opacity:.22, roughness:.2, depthWrite:false}));
+  m.position.set(...p); scene.add(m); tag(m, {id,...info});
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({color:'#8fd3ff'})); e.position.copy(m.position); scene.add(e);
+  const H = cyl ? dims[1] : dims[1];
+  const wg = cyl ? new THREE.CylinderGeometry(dims[0]*.96, dims[0]*.96, 1, 32) : new THREE.BoxGeometry(dims[0]*.98, 1, dims[2]*.98);
+  wg.translate(0,.5,0);
+  const w = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({color:'#2f80c9', transparent:true, opacity:.55, depthWrite:false}));
+  w.position.set(p[0], p[1]-H/2, p[2]); scene.add(w);
+  TANKS[id] = {w, H, pct:label('', V(p[0], p[1]+H/2+.55, p[2]), 'lbl big')};
+}
+function floatv(id, p, info){
+  const m = mat('#c9d6e2');
+  const b = new THREE.Mesh(new THREE.BoxGeometry(.2,.16,.2), m); b.position.set(...p);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,.55), m); arm.position.set(p[0]+.25,p[1]-.12,p[2]); arm.rotation.z=Math.PI/2.6;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(.13,16,12), m); ball.position.set(p[0]+.5,p[1]-.25,p[2]);
+  scene.add(b,arm,ball); [b,ball].forEach(o=>tag(o,{id,...info})); label(id, V(p[0]+.55,p[1]+.05,p[2]));
+}
+function box(id, p, s, c, info, lab=id){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(...s), mat(c)); m.position.set(...p); scene.add(m); tag(m,{id,...info});
+  if(lab) label(lab, V(p[0], p[1]+s[1]/2+.2, p[2])); return m;
+}
+function outlet(id, p, name){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(.17,16,12), mat('#ffffff')); m.position.set(...p); scene.add(m);
+  tag(m,{id, t:'Titik pemakaian', f:name}); OUTLETS[id] = {m, lbl:label(name, V(p[0]+.25,p[1]+.28,p[2]), 'lbl big')};
+}
+function rod(p, len, c){const m=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,len),mat(c));m.position.set(p[0],p[1]-len/2,p[2]);scene.add(m);}
+
+// ---------- geometri (x kanan, y atas, z depan)
+const TX = [-2.2, 0, 2.2], Y5 = 12, TY = 12.8, HY = 12.3, GZ = 6.4;
+TX.forEach((x,i)=>tank(`TK${i+1}`, [x,TY,0], [.62,1.4], {t:'Toren ±1.000 L di Lantai 5', f: i===0?'Menerima pipa pengisian; elektroda FR2 dan sensor U1 di sini': i===2?'Juga menyuplai jalur gravitasi Lantai 1':'Terisi dari Toren 1 lewat pipa penghubung'}));
+TX.forEach((x,i)=>label(`Toren ${i+1}`, V(x,TY+1.0,0), 'lbl big'));
+// penghubung toren
+edge('E12','link',[[-1.58,12.35,0],[-0.62,12.35,0]],.09); valve('E12',[-1.1,12.35,0],'x',{t:'Stop kran penghubung 50 mm',f:'Mengalirkan air Toren 1 ke Toren 2'});
+edge('E23','link',[[0.62,12.35,0],[1.58,12.35,0]],.09); valve('E23',[1.1,12.35,0],'x',{t:'Stop kran penghubung 50 mm',f:'Mengalirkan air Toren 2 ke Toren 3'});
+// keluar toren -> header hisap -> booster -> header tekan
+TX.forEach((x,i)=>{
+  const n=i+1;
+  edge(`T${n}`,'suction',[[x,HY,.55],[x,HY,1.1]],.08);
+  valve(`T${n}`,[x,HY,.82],'z',{t:'Stop kran keluar toren 40 mm',f:'Mengisolasi toren saat dikuras'});
+  edge(`BR${n}`,'press',[[x,HY,1.1],[x,HY,2.9]],.07);
+  valve(`A${n}`,[x,HY,1.4],'z',{t:'Stop kran hisap booster',f:'Isolasi sisi hisap pompa'});
+  pump(`P${n}`,[x,HY+.05,1.85],'z',{t:'Pompa booster otomatis (pressure switch)',f:'Melayani '+['Lantai 2','Lantai 3','Lantai 4 & 5'][i]});
+  valve(`B${n}`,[x,HY,2.3],'z',{t:'Stop kran tekan booster',f:'Isolasi sisi tekan, setelah pompa'});
+  check(`NRV${n}`,[x,HY,2.6],'z',{t:'Check valve booster',f:'Setelah kran B; mencegah aliran balik'});
+});
+edge('S12','suction',[[-2.2,HY,1.1],[0,HY,1.1]],.09); valve('S12',[-1.1,HY,1.1],'x',{t:'Stop kran header hisap',f:'Menghubungkan cabang 1 dan 2'});
+edge('S23','suction',[[0,HY,1.1],[2.2,HY,1.1]],.09); valve('S23',[1.1,HY,1.1],'x',{t:'Stop kran header hisap',f:'Menghubungkan cabang 2 dan 3'});
+edge('X12','press',[[-2.2,HY,2.9],[0,HY,2.9]],.09); valve('X12',[-1.1,HY,2.9],'x',{t:'Stop kran header tekan (normal tertutup)',f:'Jalur backup antara booster 1 dan 2'});
+edge('X23','press',[[0,HY,2.9],[2.2,HY,2.9]],.09); valve('X23',[1.1,HY,2.9],'x',{t:'Stop kran header tekan (normal tertutup)',f:'Jalur backup antara booster 2 dan 3'});
+label('header hisap', V(-3.4,HY,1.1)); label('header tekan', V(-3.4,HY,2.9));
+// ke lantai
+edge('F2','press',[[-2.2,HY,2.9],[-2.2,HY,3.4],[-2.2,3.5,3.4]]); outlet('FL2',[-2.2,3.5,3.4],'Lantai 2');
+edge('F3','press',[[0,HY,2.9],[0,HY,3.4],[0,6.5,3.4]]); outlet('FL3',[0,6.5,3.4],'Lantai 3');
+edge('F4','press',[[2.2,HY,2.9],[2.2,HY,3.4],[2.2,9.5,3.4]]); outlet('FL4',[2.2,9.5,3.4],'Lantai 4');
+edge('F5','press',[[2.2,HY,2.9],[2.2,HY,3.4],[3.0,HY,3.4]]); outlet('FL5',[3.0,HY,3.4],'Lantai 5');
+// gravitasi Lantai 1
+edge('GR','gravity',[[2.82,12.45,0],[3.7,12.45,0],[3.7,0.9,0]],.06);
+valve('L',[3.25,12.45,0],'x',{t:'Stop kran gravitasi 25 mm',f:'Toren 3 (20–30 cm di atas dasar) ke Lantai 1 dan laundry, tanpa pompa'});
+outlet('FL1',[3.7,0.9,0],'Lantai 1 + laundry');
+// overflow toren (statis)
+TX.forEach((x,i)=>edge(`OFT${i+1}`,'drain',[[x+.45,13.35,-.3],[x+.45,13.35,-1.0],[x+.45,12.1,-1.0]],.05));
+// sensor toren
+[[.3,'#3B6D11'],[.7,'#BA7517'],[1.25,'#185FA5']].forEach(([l,c],k)=>rod([-1.85+k*.08,13.5,.15],l,c));
+box('U1',[-2.45,13.56,0],[.22,.1,.16],'#ff5c8a',{t:'Sensor level ultrasonik Tuya',f:'Level Toren 1, batas START remote (90%)'});
+label('FR2 elektroda', V(-1.3,13.75,.3));
+box('PP2',[-3.7,12.8,2.0],[.5,.65,.2],'#d9e2ea',{t:'Panel PP-2',f:'Q1, F8–F10, smart breaker TY6–TY8 untuk booster'},'PP-2');
+// pompa transfer + riser
+edge('TR','transfer',[[-1.8,-1.55,GZ],[-1.8,0.5,GZ],[-4.75,0.5,GZ],[-4.75,14.2,GZ],[-4.75,14.2,0],[-2.2,14.2,0],[-2.2,13.5,0]],.08);
+box('FV',[-1.8,-1.65,GZ],[.2,.2,.2],'#c9d6e2',{t:'Foot valve + saringan',f:'Ujung pipa hisap pompa transfer'},'foot valve');
+valve('G',[-3.0,0.5,GZ],'x',{t:'Stop kran hisap pompa transfer',f:'Isolasi sisi hisap'});
+pump('PT',[-4.3,0.5,GZ],'x',{t:'Pompa transfer (M1), proteksi kering bawaan',f:'FR2 + K1; START/STOP dari HP lewat TY4/TY2; proteksi kering TY3'}, true);
+valve('R',[-4.75,1.05,GZ],'y',{t:'Stop kran tekan pompa transfer',f:'Setelah pompa, sebelum check valve'});
+check('NRV_PT',[-4.75,1.55,GZ],'y',{t:'Check valve pompa transfer',f:'Di bawah riser; menahan air riser saat pompa mati'});
+valve('I1',[-2.2,13.85,0],'y',{t:'Stop kran inlet Toren 1',f:'Satu-satunya pipa pengisian toren'});
+label('riser 32 mm', V(-4.75,7,GZ+.2));
+box('PP1',[-5.9,1.4,GZ],[.55,.75,.2],'#d9e2ea',{t:'Panel PP-1',f:'FR2, K1, TOR F3, S0, WLC, TY1–TY5'},'PP-1');
+// ground tank
+tank('GT',[0.2,-1.0,GZ],[5.2,1.8,2.6],{t:'Ground tank tertanam ±3.000 L',f:'Diisi sumur (WLC + PV1) dan PDAM (PV2)'}, false);
+label('Ground tank', V(0.2,-0.3,GZ+1.45), 'lbl big');
+[[.35,'#3B6D11'],[.7,'#BA7517'],[1.55,'#185FA5']].forEach(([l,c],k)=>rod([0.6+k*.1,-0.1,GZ+.6],l,c));
+label('WLC elektroda', V(0.9,-0.05,GZ+.8));
+box('U2',[0.1,-0.05,GZ],[.22,.1,.16],'#ff5c8a',{t:'Sensor level ultrasonik Tuya',f:'Level ground tank; proteksi kering pompa transfer'});
+// sumur
+box('SUMUR',[-0.8,-0.3,GZ+4.4],[.35,.9,.35],'#56708a',{t:'Sumur air tanah',f:'Sumber air utama'},'sumur');
+edge('SW','sumur',[[-0.8,0.15,GZ+4.4],[-0.8,0.5,GZ+4.4],[-0.8,0.5,GZ+.8],[-0.8,-0.5,GZ+.8]],.07);
+pump('PS',[-0.8,0.5,GZ+3.6],'z',{t:'Pompa sumur (M2)',f:'Dinyalakan/dimatikan WLC switch; ON/OFF dari HP lewat TY5'});
+valve('V1',[-0.8,0.5,GZ+2.8],'z',{t:'Stop kran filter',f:'Isolasi saat filter dicuci atau media diganti'});
+box('FLT',[-0.8,0.85,GZ+2.0],[.45,1.0,.45],'#f2d7a6',{t:'Filter air sumur',f:'Tabung media + backwash'},'filter');
+floatv('PV1',[-0.8,-0.5,GZ+.8],{t:'Pelampung mekanis sumur',f:'Pengaman cadangan bila WLC gagal'});
+// PDAM
+edge('PD','pdam',[[1.8,0.5,GZ+5.2],[1.8,0.5,GZ+.8],[1.8,-0.6,GZ+.8]],.06);
+box('MTR',[1.8,0.5,GZ+4.2],[.3,.3,.3],'#d9e2ea',{t:'Meter PDAM',f:'Pencatat pemakaian'},'meter PDAM');
+valve('SP',[1.8,0.5,GZ+3.3],'z',{t:'Stop kran servis PDAM',f:'Normal terbuka; ditutup saat kuras ground tank'});
+floatv('PV2',[1.8,-0.6,GZ+.8],{t:'Pelampung mekanis PDAM',f:'Mengisi otomatis saat air di bawah ±60%'});
+label('dari PDAM', V(1.8,0.85,GZ+5.2), 'lbl big');
+// overflow + pompa buang
+edge('OF','drain',[[2.8,-0.4,GZ],[3.75,-0.4,GZ],[3.75,-0.6,GZ]],.08);
+const bak = new THREE.Mesh(new THREE.BoxGeometry(.9,1.6,.9), new THREE.MeshStandardMaterial({color:'#b9c3cc', transparent:true, opacity:.3, depthWrite:false}));
+bak.position.set(3.85,-1.25,GZ); scene.add(bak); tag(bak,{id:'BAK',t:'Bak overflow',f:'Menampung luapan ground tank'});
+pump('PB',[3.85,-1.75,GZ],'y',{t:'Pompa submersible buang (M3)',f:'Pelampung bawaan; membuang luapan ke saluran'});
+edge('DR','drain',[[4.1,-1.5,GZ],[4.1,0.45,GZ],[5.2,0.45,GZ]],.07);
+check('NRV_PB',[4.1,0.15,GZ],'y',{t:'Check valve pipa buang',f:'Mencegah air buangan kembali ke bak'});
+label('ke saluran', V(5.3,0.75,GZ), 'lbl big');
+
+// ---------- simulasi
+const CAP = {GT:3000, TK1:1000, TK2:1000, TK3:1000};
+const R = {PT:60, PS:40, PDAM:25, floor:12, L1:8, eq:3, hdr:1};
+const NAMES = {GT:'Ground tank', TK1:'Toren 1', TK2:'Toren 2', TK3:'Toren 3'};
+let S;
+function freshState(){ return {lv:{GT:2400, TK1:700, TK2:700, TK3:700}, fr2:false, wlc:false, dry:false, remote:false, t:0}; }
+S = freshState();
+const demand = {FL1:true, FL2:true, FL3:true, FL4:true, FL5:true};
+const user = {ty2:false, ty5:false, pdamOff:false};
+const isOpen = id => !closed.has(id);
+const avail = id => !off.has(id);
+const pct = t => 100*S.lv[t]/CAP[t];
+const logs = [];
+function log(msg){ const h=Math.floor(S.t/60), m=Math.floor(S.t%60); logs.unshift(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')} ${msg}`); logs.length=Math.min(logs.length,6); }
+let F = {};  // hasil tiap langkah
+function step(dt){  // dt dalam menit
+  S.t += dt;
+  const was = {...F.run||{}};
+  if(pct('TK1')<50 && !S.fr2){S.fr2=true; log('Toren 1 < 50%: FR2 minta pompa transfer');}
+  if(pct('TK1')>=95 && S.fr2){S.fr2=false; log('Toren 1 penuh: FR2 mematikan pompa transfer');}
+  if(pct('GT')<15 && !S.dry){S.dry=true; log('Ground tank < 15%: proteksi kering TY3 aktif');}
+  if(pct('GT')>30 && S.dry){S.dry=false; log('Ground tank > 30%: proteksi kering dilepas');}
+  if(S.remote && pct('TK1')>=90){S.remote=false; log('START remote berhenti (Toren 1 90%)');}
+  if(pct('GT')<75 && !S.wlc){S.wlc=true; log('Ground tank < 75%: WLC menyalakan pompa sumur');}
+  if(pct('GT')>=95 && S.wlc){S.wlc=false; log('Ground tank penuh: WLC mematikan pompa sumur');}
+  const run = {}, flow = {}, served = {}, dir = {};
+  // pompa transfer
+  run.PT = avail('PT') && !S.dry && ((S.fr2 && !user.ty2) || S.remote);
+  const qPT = run.PT && isOpen('G') && isOpen('R') && isOpen('I1') && S.lv.GT>1 ? R.PT : 0;
+  if(qPT) dir.TR = 1;
+  // pompa sumur & PDAM
+  run.PS = avail('PS') && S.wlc && !user.ty5;
+  const qPS = run.PS && isOpen('V1') && pct('GT')<97 ? R.PS : 0; if(qPS) dir.SW=1;
+  const qPD = !user.pdamOff && isOpen('SP') && pct('GT')<60 ? R.PDAM : 0; if(qPD) dir.PD=1;
+  const d = {GT: qPS+qPD-qPT, TK1:qPT, TK2:0, TK3:0};
+  // komponen hisap: node TKi, HSi
+  const hsTanks = i => { // tangki yang bisa disedot dari HS i
+    const comp = new Set([i]); let ch=true;
+    while(ch){ch=false; if(comp.has(1)&&isOpen('S12')&&!comp.has(2)){comp.add(2);ch=true;} if(comp.has(2)&&isOpen('S12')&&!comp.has(1)){comp.add(1);ch=true;}
+      if(comp.has(2)&&isOpen('S23')&&!comp.has(3)){comp.add(3);ch=true;} if(comp.has(3)&&isOpen('S23')&&!comp.has(2)){comp.add(2);ch=true;}}
+    return [...comp].filter(k=>isOpen('T'+k) && S.lv['TK'+k]>2).map(k=>k);
+  };
+  // komponen tekan
+  const htComp = i => { const c=new Set([i]); let ch=true;
+    while(ch){ch=false; if(c.has(1)&&isOpen('X12')&&!c.has(2)){c.add(2);ch=true;} if(c.has(2)&&isOpen('X12')&&!c.has(1)){c.add(1);ch=true;}
+      if(c.has(2)&&isOpen('X23')&&!c.has(3)){c.add(3);ch=true;} if(c.has(3)&&isOpen('X23')&&!c.has(2)){c.add(2);ch=true;}} return c; };
+  const floorHT = {FL2:1, FL3:2, FL4:3, FL5:3};
+  const done = new Set();
+  for(const i of [1,2,3]){
+    if(done.has(i)) continue;
+    const comp = htComp(i); comp.forEach(k=>done.add(k));
+    const floors = Object.keys(floorHT).filter(f=>comp.has(floorHT[f]) && demand[f]);
+    if(!floors.length) continue;
+    const boosters = [...comp].filter(k=>avail('P'+k) && isOpen('A'+k) && isOpen('B'+k) && hsTanks(k).length);
+    if(!boosters.length) continue;
+    floors.forEach(f=>{served[f]=true; dir['F'+f.slice(2)]=1;
+      const tgt=floorHT[f]; const src = boosters.includes(tgt)?tgt:boosters.reduce((a,b)=>Math.abs(b-tgt)<Math.abs(a-tgt)?b:a);
+      if(src<tgt){ if(src<=1&&tgt>=2) dir.X12=1; if(src<=2&&tgt>=3) dir.X23=1; }
+      if(src>tgt){ if(src>=2&&tgt<=1) dir.X12=-1; if(src>=3&&tgt<=2) dir.X23=-1; }
+    });
+    const q = floors.length*R.floor/boosters.length;
+    boosters.forEach(k=>{ run['P'+k]=true; dir['BR'+k]=1;
+      const tanks = hsTanks(k);
+      tanks.forEach(m=>{ d['TK'+m] -= q/tanks.length; dir['T'+m]=1;
+        if(m<k){ if(m<=1&&k>=2) dir.S12=1; if(m<=2&&k>=3) dir.S23=1; }
+        if(m>k){ if(m>=2&&k<=1) dir.S12=-1; if(m>=3&&k<=2) dir.S23=-1; } });
+    });
+  }
+  // gravitasi Lantai 1
+  if(demand.FL1 && isOpen('L') && pct('TK3')>20){ d.TK3 -= R.L1; served.FL1=true; dir.GR=1; }
+  // penyeimbang lewat pipa penghubung
+  const eq = (a,b,id)=>{ if(!isOpen(id)) return; const q=(pct(a)-pct(b))*R.eq; if(Math.abs(q)<.3) return; d[a]-=q; d[b]+=q; dir[id]=q>0?1:-1; };
+  eq('TK1','TK2','E12'); eq('TK2','TK3','E23');
+  // penyeimbang lewat header hisap (lebih lambat)
+  const hq=(a,b,ids)=>{ if(!ids.every(isOpen)) return; const q=(pct(a)-pct(b))*R.hdr; if(Math.abs(q)<.3) return; d[a]-=q; d[b]+=q; };
+  hq('TK1','TK2',['T1','S12','T2']); hq('TK2','TK3',['T2','S23','T3']);
+  // terapkan
+  let over = false;
+  for(const k in d){ S.lv[k] = Math.max(0, S.lv[k] + d[k]*dt); if(S.lv[k]>CAP[k]){ if(k==='GT') over=true; S.lv[k]=CAP[k]; } }
+  if(over){ dir.OF=1; dir.DR=1; run.PB=true; }
+  for(const f of Object.keys(demand)) if(demand[f] && !served[f] && F.served && F.served[f]) log(`${f.replace('FL','Lantai ')} tidak mendapat air`);
+  for(const p of ['PT','PS','P1','P2','P3']) if(!!run[p] !== !!was[p] && F.run) log(`${p} ${run[p]?'menyala':'mati'}`);
+  F = {run, served, dir, qPT, qPS, qPD};
+}
+
+// ---------- tampilan status
+const bars = document.getElementById('bars');
+bars.innerHTML = Object.keys(CAP).map(k=>`<div class="bar"><span>${NAMES[k]}</span><span class="t"><i id="bar-${k}"></i></span><span class="v" id="v-${k}"></span></div>`).join('');
+const demEl = document.getElementById('dem');
+demEl.innerHTML = Object.keys(demand).map(f=>`<button id="d-${f}" aria-pressed="true">${f.replace('FL','Lt ')}</button>`).join('');
+Object.keys(demand).forEach(f=>document.getElementById('d-'+f).addEventListener('click',e=>{demand[f]=!demand[f];e.currentTarget.setAttribute('aria-pressed',demand[f]);}));
+const chips = document.getElementById('chips'), logEl = document.getElementById('log'), hud = document.getElementById('hud');
+function render(){
+  for(const k in CAP){ const p = pct(k); document.getElementById('bar-'+k).style.width = p.toFixed(1)+'%'; document.getElementById('v-'+k).textContent = Math.round(p)+'%';
+    const T = TANKS[k]; T.w.scale.y = Math.max(.001, T.H*p/100); T.pct.textContent = Math.round(p)+'%'; }
+  const run = F.run||{}, served = F.served||{};
+  const pumpList = [['PS','Pompa sumur'],['PT','Pompa transfer'],['P1','P1'],['P2','P2'],['P3','P3']];
+  const fl = Object.keys(demand).map(f=>[f, f.replace('FL','Lt ')]);
+  chips.innerHTML = pumpList.map(([id,n])=>`<span class="chip ${run[id]?'on':''}">${n} ${off.has(id)?'rusak':run[id]?'ON':'OFF'}</span>`).join('')
+    + fl.map(([f,n])=>`<span class="chip ${!demand[f]?'':served[f]?'on':'bad'}">${n}: ${!demand[f]?'tidak dipakai':served[f]?'ada air':'tidak ada air'}</span>`).join('')
+    + (S.dry?'<span class="chip bad">Proteksi kering aktif</span>':'') + (F.qPD?'<span class="chip on">PDAM mengisi</span>':'');
+  logEl.innerHTML = logs.map(l=>`<li>${l}</li>`).join('');
+  const h=Math.floor(S.t/60), m=Math.floor(S.t%60);
+  hud.innerHTML = `<div>Waktu simulasi <b>${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}</b></div><div>Masuk GT <b>${(F.qPS||0)+(F.qPD||0)} L/mnt</b></div><div>Transfer <b>${F.qPT||0} L/mnt</b></div>`;
+  for(const [id,p] of Object.entries(PUMPS)){ const r=run[id]; p.m.color.set(off.has(id)?'#3d4450':r?'#9a8cf0':'#5a6473'); }
+  for(const [id,o] of Object.entries(OUTLETS)){ o.m.material.color.set(!demand[id]?'#ffffff':served[id]?'#22c3d6':'#E24B4A'); }
+  for(const e of Object.values(EDGES)){ const a = !!(F.dir||{})[e.id]; e.m.opacity = a?.95:.35; e.m.emissiveIntensity = a?.35:.03; }
+}
+function paintValves(){
+  for(const [id,v] of Object.entries(VALVES)){ const c=closed.has(id); v.m.color.set(c?'#E24B4A':'#1D9E75'); v.lbl.classList.toggle('closed',c); }
+}
+
+// ---------- partikel aliran
+const MAXP = 2500;
+const pg = new THREE.SphereGeometry(.055, 8, 6);
+const pm = new THREE.MeshBasicMaterial({color:'#ffffff'});
+const parts = new THREE.InstancedMesh(pg, pm, MAXP); parts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(parts);
+const mtx = new THREE.Matrix4(), col = new THREE.Color();
+let phase = 0;
+function drawParticles(){
+  let n = 0; const dir = F.dir||{};
+  for(const e of Object.values(EDGES)){
+    const dv = dir[e.id]; if(!dv) continue;
+    const gap = .45, cnt = Math.floor(e.L/gap);
+    col.set(PIPE[e.cat].c).offsetHSL(0,0,.18);
+    for(let i=0;i<cnt && n<MAXP;i++){
+      let s = (i*gap + phase) % e.L; if(dv<0) s = e.L - s;
+      mtx.makeTranslation(at(e,s)); parts.setMatrixAt(n, mtx); parts.setColorAt(n, col); n++;
+    }
+  }
+  parts.count = n; parts.instanceMatrix.needsUpdate = true; if(parts.instanceColor) parts.instanceColor.needsUpdate = true;
+}
+
+// ---------- interaksi
+const info = document.getElementById('info');
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e=>{downAt=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener('pointerup', e=>{
+  if(!downAt || Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1])>6) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pick, false)[0]; if(!hit) return;
+  const dI = hit.object.userData.info;
+  if(dI.kind==='valve'){ closed.has(dI.id)?closed.delete(dI.id):closed.add(dI.id); sel.value='custom'; showDesc(); paintValves(); step(0); }
+  if(dI.kind==='pump' && dI.id!=='PB'){ off.has(dI.id)?off.delete(dI.id):off.add(dI.id); sel.value='custom'; showDesc(); step(0); }
+  info.innerHTML='';
+  const b=document.createElement('b'); b.textContent = dI.id?`${dI.id} · ${dI.t}`:dI.k; info.appendChild(b);
+  const p=document.createElement('div'); p.textContent = dI.f||dI.t||''; info.appendChild(p);
+  const st = dI.kind==='valve'?(closed.has(dI.id)?'tertutup':'terbuka'):dI.kind==='pump'?(off.has(dI.id)?'rusak / dilepas':(F.run||{})[dI.id]?'jalan':'siaga'):'';
+  if(st){const s=document.createElement('div');s.className='k';s.textContent='Status: '+st+(dI.kind?' (klik lagi untuk mengubah)':'');info.appendChild(s);}
+  render();
+});
+function showDesc(){ document.getElementById('scDesc').textContent = SC[sel.value].d; }
+sel.addEventListener('change', ()=>{ const sc=SC[sel.value]; if(sc.close){ closed=new Set(sc.close); off=new Set(sc.off); } showDesc(); paintValves(); step(0); render(); });
+let playing = false;
+const bPlay = document.getElementById('bPlay');
+bPlay.addEventListener('click', ()=>{ playing=!playing; bPlay.textContent = playing?'Jeda':'Jalankan'; });
+document.getElementById('bResetSim').addEventListener('click', ()=>{ S=freshState(); logs.length=0; F={}; step(0); render(); });
+document.getElementById('bStart').addEventListener('click', ()=>{ S.remote=true; log('START remote (TY4) ditekan'); step(0); render(); });
+function tbtn(id, key, msg){ const b=document.getElementById(id); b.addEventListener('click',()=>{ user[key]=!user[key]; b.setAttribute('aria-pressed',user[key]); log(msg+(user[key]?' ON':' OFF')); step(0); render(); }); }
+tbtn('bStop','ty2','STOP transfer (TY2)'); tbtn('bSumur','ty5','Pompa sumur OFF (TY5)'); tbtn('bPdam','pdamOff','PDAM mati');
+function toggle(btn, fn){btn.addEventListener('click',()=>{const on=btn.getAttribute('aria-pressed')!=='true';btn.setAttribute('aria-pressed',on);fn(on);});}
+toggle(document.getElementById('bLbl'), on=>labels.forEach(l=>l.visible=on));
+toggle(document.getElementById('bFloor'), on=>{floorG.visible=on;});
+document.getElementById('bReset').addEventListener('click', home);
+document.getElementById('bRoof').addEventListener('click',()=>focus([7,16.5,12],[0,12.4,1.5]));
+document.getElementById('bGround').addEventListener('click',()=>focus([6,5,16],[0,-0.4,7.5]));
+
+function size(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);lr.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+const ro = new ResizeObserver(size); ro.observe(view); size();
+document.getElementById('loading').remove();
+showDesc(); paintValves(); step(0); render();
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clock = new THREE.Clock();
+let acc = 0;
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(), .1);
+  if(playing){
+    const simMin = dt * (+document.getElementById('spd').value) / 60;
+    let left = simMin; while(left>0){ const h=Math.min(left,.5); step(h); left-=h; }
+    acc += dt; if(acc>.15){ acc=0; render(); }
+    if(!still) phase = (phase + dt*1.2) % 1000;
+  }
+  drawParticles();
+  controls.update(); renderer.render(scene, camera); lr.render(scene, camera);
+});
+}
+</script>
+</body>
+</html>
